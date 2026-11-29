@@ -1,0 +1,7 @@
+{"_note": "Synthetic fixture for tests, not a real TED response.",
+ "notices": [
+  {"publication-number": "100001-2026", "notice-type": "cn-standard", "notice-title": {"eng": ["Road maintenance services"]},
+   "buyer-name": {"eng": ["City of Oslo"]}, "buyer-country": ["NOR"], "classification-cpv": ["45233141"],
+   "publication-date": "2026-11-20+01:00", "links": {"html": {"ENG": "https://ted.europa.eu/en/notice/-/detail/100001-2026"}}},
+  {"publication-number": "", "notice-type": "cn-standard"}
+ ]}

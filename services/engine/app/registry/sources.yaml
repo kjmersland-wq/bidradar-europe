@@ -1,0 +1,8 @@
+# Source registry (static part). Runtime state lives in D1 sources / sync_runs.
+# status: investigating | approved | in_development | beta | production | degraded | suspended
+sources:
+  - {id: eu_ted, country: EU, name: "TED – Tenders Electronic Daily", wave: 0, status: in_development, access: api, url: "https://ted.europa.eu", licence_reviewed: false}
+  - {id: no_doffin, country: NO, name: "Doffin", wave: 1, status: investigating, access: unknown, licence_reviewed: false}
+  - {id: uk_find_a_tender, country: GB, name: "Find a Tender", wave: 1, status: investigating, access: unknown, licence_reviewed: false}
+  - {id: uk_contracts_finder, country: GB, name: "Contracts Finder", wave: 1, status: investigating, access: unknown, licence_reviewed: false}
+  - {id: pl_ezamowienia, country: PL, name: "e-Zamówienia", wave: 1, status: investigating, access: unknown, licence_reviewed: false}
