@@ -104,7 +104,7 @@ Seven Cloudflare products cover the platform; the limits below are the free-tier
 
 - The 10 ms CPU cap means a Worker cannot parse a large TED notice batch. Workers fetch and store raw payloads in R2, then hand parsing to Python or run it in a Queue consumer on Workers Paid.
 - Queues bill per operation (write, read, delete). Send one message per page of notices, never one per notice, to stay far below 10,000 operations/day.
-- Five cron triggers are enough if each one fans out: for example `ted-import` (every 6 hours), `deadline-watch` (hourly), `snapshot-export` (nightly), `refresh-reference-data` (weekly), `housekeeping` (nightly).
+- Five cron triggers are enough if each one fans out: for example `sync-scheduler` (every 6 hours), `deadline-watch` (hourly), `snapshot-export` (nightly), `refresh-reference-data` (weekly), `housekeeping` (nightly).
 
 ## Python intelligence service
 
@@ -156,6 +156,140 @@ This keeps D1 credentials out of the Python host and keeps the repository layer 
 - **Guarded by tests.** Dependencies are pinned from a lockfile. Golden-file tests run a fixed fixture set, and CI fails when output changes without a ruleset version bump.
 - **Changes are versioned.** Altering a rule or weight publishes a new ruleset version. Existing results keep their old label until they are recomputed.
 - **Isolated exceptions.** Machine translation uses statistical models, so it is separate from scoring: its output is cached, labelled and versioned, and it never feeds a score.
+
+## European procurement data engine
+
+The data engine is the most important component, so it gets its own architecture. Independent Python connectors fetch from every approved European source, archive each raw payload in R2, normalise it into one canonical model in a warehouse on the engine side, and push only the active and recent slice to D1 for the app. This replaces my earlier plan in which Workers fetched and parsed notices.
+
+**Three storage tiers**
+
+| Tier | Holds | Where | Size guard |
+| --- | --- | --- | --- |
+| Raw archive | Raw XML, JSON and CSV exactly as received, archived source records, permitted documents, generated reports | R2, compressed and immutable, referenced by key | R2's free allowance is 10 GB; a Europe-wide history will exceed it, so estimate before any backfill |
+| Canonical warehouse | Every normalised notice, lot, award, link and derived value, with provenance | PostgreSQL on the engine host, accessed with SQLAlchemy (proposed; see decisions) | Disk on the engine host, backed up nightly to R2 |
+| Application index | Users, company profiles, preferences, saved opportunities, watchlists, the source registry status, sync metadata, and an index of active and recent notices | D1 behind the repository interfaces | 500 MB per database on the free plan, so the index holds a rolling window, never full history |
+
+Millions of historical records never enter D1. Historical intelligence such as buyer behavior and competitor history is computed in the warehouse and returned to the app through the engine's analytics endpoints, with results cached in D1.
+
+**Who runs what.** The engine owns ingestion. One Cloudflare cron trigger starts sources that are due, a Worker calls the engine, and the engine does the fetching, parsing and storing. Workers never parse notices, which removes the 10 ms CPU problem from ingestion. The engine writes to R2 with a scoped access key and pushes index updates to D1 only through the gateway Worker, so it still holds no D1 credentials.
+
+**Source registry**
+
+The registry is expandable by design: adding a source means adding one definition file and one connector folder, with no change to the engine.
+
+- **Static facts** live in versioned files in the repository, one per source, so every change is reviewed: country, source name, official URL, API endpoint, access method, data format, licensing, commercial-reuse permission with a link to the evidence, historical coverage and update frequency.
+- **Runtime state** lives in D1 (`sources` and `sync_runs`): connector status, last successful synchronization, data-quality score and error history.
+
+| Status | Meaning |
+| --- | --- |
+| Investigating | Access method and licence not yet established |
+| Approved | Commercial reuse confirmed with evidence and a named reviewer |
+| In development | Connector being built against recorded fixtures |
+| Beta | Running but not shown to customers |
+| Production | Live and monitored |
+| Degraded | Failing health checks; other sources unaffected |
+| Suspended | Stopped because the licence, terms or access changed |
+
+**Licence gate.** No connector reaches Beta until its source is Approved. An unknown licence means the source is not ingested. The engine never bypasses authentication, CAPTCHA, access controls or technical restrictions, honours robots.txt and published terms, identifies itself with a descriptive user agent, and respects each source's rate limits.
+
+**Initial inventory.** Every source below starts as Investigating, because I have not yet verified access or reuse terms for any of them except one fact about TED. The waves are my proposal for the order of work.
+
+| Wave | Country or body | Sources named in the brief |
+| --- | --- | --- |
+| 0 | European Union | TED Search API (anonymous access confirmed), TED Open Data, TED SPARQL, TED XML downloads, Public Procurement Data Space |
+| 1 | Norway | Doffin |
+| 1 | United Kingdom | Find a Tender, Contracts Finder |
+| 1 | Poland | e-Zamówienia |
+| 2 | Germany, France, Netherlands, Spain | Öffentliche Vergabe, BOAMP, TenderNed, Plataforma de Contratación del Sector Público |
+| 2 | Italy, Finland, Denmark, Sweden | ANAC, Hilma, Udbud.dk, official national sources |
+| 3 | Portugal, Ireland, Romania, Czech Republic, Slovenia | Portal BASE, eTenders, SEAP/SICAP, Věstník veřejných zakázek, e-Naročanje |
+| 4 | Every remaining EU member state, Iceland, Liechtenstein, Switzerland and other European markets | To be discovered |
+
+TED mainly carries above-threshold notices, while national systems add below-threshold and local detail. I believe that is the case but it must be verified per source.
+
+**Connector framework**
+
+Every source gets an independent adapter behind one common interface.
+
+| Part | Responsibility |
+| --- | --- |
+| Adapter (per source) | `discover()`, `fetch(cursor)`, `parse(raw)`, `normalize(record)` and `health()`, plus the source's mapping to the canonical model |
+| Engine services (shared) | Pagination, cursor storage, incremental and historical modes, retry with exponential backoff and jitter, per-source rate limiting that honours `Retry-After`, structured error logging, synchronization history |
+
+- **Isolation.** Each source runs as its own job with its own timeout and circuit breaker. A failing national source is marked Degraded and retried later; the rest of the European pipeline carries on.
+- **Idempotency.** Records upsert by source ID, source record ID and content hash, so a re-run changes nothing.
+- **Validation.** Records that fail the canonical schema go to a quarantine table with a pointer to their raw payload, never silently dropped and never repaired by guessing.
+- **Tests.** Every connector ships recorded fixtures and passes one shared contract suite: pagination, cursor resume, parsing golden files, schema-valid output, rate-limit and error handling. CI makes no live network calls.
+- **Repository layout.** `services/engine/connectors/<country>_<source>/`, `services/engine/registry/`, `services/engine/canonical/` and `services/engine/linking/`.
+
+**Personal data.** Public notices can still contain named individuals. The canonical store keeps organizational contact points and drops names, emails and phone numbers of natural persons unless the source licence and the law clearly permit keeping them. This needs a legal review before the first production connector.
+
+**Libraries and determinism.** The engine uses SQLAlchemy for warehouse access (PostgreSQL, with SQLite for tests), Pandas and NumPy for batch analytics, and scikit-learn only for deterministic work such as text-similarity vectors. Any statistical component uses fixed seeds and a fixed vocabulary, is fitted offline and versioned, never trains at request time, and is covered by golden tests, so the engine stays deterministic.
+
+**Cost reality.** Full European coverage with history will not fit the free tiers: raw data will pass R2's 10 GB allowance, and ingesting dozens of sources needs a reliable always-on engine host. The plan keeps cost low by compressing raw payloads, keeping the warehouse on the engine host, and adding sources in waves. Each wave should include a storage and compute estimate before its backfill starts.
+
+**Development environment.** Work happens in Google Antigravity against the GitHub repository. This document is the shared contract; an `AGENTS.md` with build, test and style rules is created in Phase 1.
+
+**Decisions needed**
+
+| # | Decision | Recommendation |
+| --- | --- | --- |
+| 10 | Where the canonical warehouse lives | PostgreSQL on the engine host with nightly backups to R2. The alternative is DuckDB over Parquet files in R2, which needs no database server but is weaker for cross-source linking |
+| 11 | Order of source waves | Approve or change the proposal above |
+| 12 | Raw archive policy | Keep all raw payloads compressed in R2 and revisit when storage approaches 10 GB |
+
+## Canonical model, deduplication and historical linking
+
+Every source is normalised into one European model, and related notices are linked into a single procurement history, so the same opportunity is never counted twice and its full story is visible.
+
+**Standards.** Source mappings target eForms business terms. The eProcurement Ontology aligns vocabulary and exports. Classification uses CPV for subject and NUTS for region, with ISO 3166 country codes and ISO 4217 currency codes.
+
+**Canonical fields**
+
+| Group | Fields |
+| --- | --- |
+| Identity | Tender ID (internal), source ID, original source identifier, procedure identifier, lot identifier |
+| Buyer and place | Country, region, contracting authority, buyer identifier |
+| Content | Title, description, original language, CPV codes, NUTS codes |
+| Procedure | Contract type, procedure type |
+| Money | Estimated value, currency, awarded supplier, awarded value |
+| Dates and status | Publication date, submission deadline, award date, contract status |
+| Provenance | Original source URL, source licence, import timestamp, last modification timestamp, raw archive key, content hash |
+
+**Source values versus calculated values**
+
+- Every field can be empty. A missing value stays missing; the engine never invents one.
+- Source values are stored exactly as published, with their original language, currency and units.
+- Calculated values, such as a value converted to euros (with the rate and date used), a deadline in UTC, a status class, a cluster ID or a data-quality score, are stored separately and each carries the ruleset version that produced it. The interface marks them as calculated.
+- Original text is kept per language in `notice_texts`, as described under Internationalisation, and translations never replace it.
+- In D1, the `notices` table becomes the application index: a subset of these fields plus the cluster ID.
+
+**Deduplication and linking**
+
+1. **Same record.** The same source and source record ID updates the existing record.
+2. **Official identifiers.** A shared notice, procedure or lot identifier links records decisively, including across sources.
+3. **Candidate generation.** Records are compared only within blocks: same country, same buyer (by identifier or normalised name), same CPV division and a publication-date window. This keeps comparison fast at millions of records.
+4. **Deterministic scoring.** Weighted rules over buyer match, reference number equality after normalisation, CPV overlap, date proximity, value closeness and title similarity. Title similarity is controlled text similarity: fixed-vocabulary character n-gram or TF-IDF cosine on language-normalised text.
+5. **Decision bands.** Above the upper threshold records link automatically, between the thresholds they go to a review queue, and below the lower threshold they stay separate. Each decision stores its evidence and ruleset version and can be reversed.
+6. **Clusters.** Linked records form one procurement with a stable ID derived from its earliest official identifier. Merges and splits are logged.
+
+**Relations between notices**
+
+| Relation | Effect |
+| --- | --- |
+| Prior information | Earlier signal of a procurement; becomes part of its history |
+| Contract notice | The opportunity itself |
+| Correction, change | Updates the existing opportunity |
+| Contract award | End state of the same procurement; records supplier and awarded value |
+| Contract modification | Updates the awarded contract |
+
+Each relation records which notice came first and which supersedes which. All original source references stay on the cluster, and the app shows every source that published it.
+
+**Counting rule.** Your brief stops at "Do not count corrections". I applied the likely meaning: corrections, changes and modifications update the existing opportunity and are never counted as new opportunities in counts, alerts or analytics. Please confirm or send the rest of that section.
+
+**Data quality.** A deterministic score per record (completeness of required fields, validation outcome, freshness) rolls up to a score per source, shown in the source registry and flagged when it falls. A percentage shown to users, such as "94% match", is the deterministic fit score on a scale of 0 to 100, always paired with the reasons behind it and never presented as a probability.
+
+**Master build prompt: how it landed here.** The data engine, source registry, connector framework, canonical model and linking are specified in the two sections above and in the phase plan (Phase 0 and Phases 2 to 4). D1 holds only the application index, not the full archive. `POST /v1/normalize` is superseded by `POST /v1/sync/{source_id}`. Tailwind CSS is configured from the design tokens rather than defining its own palette. Personalised interface copy is written with the product voice rules and uses the deterministic score with its reasons. The last section of the prompt was cut off at "Do not count corrections"; the counting rule above is my reading until the rest is supplied.
 
 ## Data architecture
 
@@ -223,11 +357,12 @@ Every flow follows one pattern: Cron or an API call enqueues a small message, a 
 
 **1. TED ingestion**
 
-1. Cron `ted-import` reads the last cursor from `ingestion_runs` and enqueues a `ted-fetch` message for the next date window.
-2. The consumer calls the TED Search API (anonymous access, no key) and saves each raw page to R2 under `raw/ted/<publication-date>/`.
-3. It enqueues a `ted-normalize` message holding the R2 keys, not the notice bodies.
-4. The consumer sends the raw notices to Python `POST /v1/normalize`, then upserts the result through `NoticeRepository`. The unique `ted_publication_number` plus `content_hash` makes the upsert idempotent.
-5. It advances the cursor and enqueues a `match` message. Failures go to a dead-letter queue with the R2 key attached for replay.
+1. The cron `sync-scheduler` finds sources in the registry that are due and sends each one a `POST /v1/sync/{source_id}` request to the Python engine, signed and sent through the tunnel.
+2. The engine runs that source's connector with its stored cursor, rate limit and circuit breaker, and saves each raw payload to the R2 archive under `raw/<source_id>/<date>/`.
+3. It parses and normalises records into the canonical model, validates them, and sends invalid records to quarantine with the reason.
+4. It writes canonical records to the warehouse idempotently, then runs deduplication and linking, so corrections and changes update the existing opportunity.
+5. It pushes the changed index rows to the signed internal Worker endpoint, which upserts them into D1 through `NoticeRepository` (unique source ID plus `content_hash`).
+6. The Worker records the run in `sync_runs`, advances the cursor, and enqueues `match` messages for changed opportunities. Failures stay isolated to that source and keep the R2 key for replay.
 
 **2. Matching and scoring**
 
@@ -378,11 +513,14 @@ The MVP can run at $0 per month plus the renewal of bidradar-europe.com, as long
 
 **Implementation phases**
 
-1. **Foundation.** Monorepo, CI, D1 schema and migrations, repository interfaces with contract tests, OIDC sign-in and sessions, design tokens and the shared UI package, i18n scaffolding (English at launch), light, dark and system themes, the app shell, health endpoints. Gate: a pull request deploys a working preview.
-2. **Ingestion.** TED fetch, R2 raw storage, Python normalization, notice browse and search. Gate: seven days of notices imported, and a re-run changes nothing.
-3. **Intelligence.** Organization profiles, matching and scoring, alerts, deadline monitoring. Gate: results are reproducible and carry `ruleset_version`.
-4. **Analytics and exports.** Buyer and competitor analytics, PDF export, nightly snapshots. Gate: an analyst can export a bid brief end to end.
-5. **Hardening.** Rate limits, audit log, load check against free limits, runbook, a PostgreSQL adapter spike, and the Polish translation review and release. Gate: contract tests pass on both D1 and PostgreSQL.
+0. **Source investigation.** For each wave 0 and wave 1 source: licence, access method, rate limits, formats, sample data and robots.txt review, recorded in the registry. Gate: each source has a documented status and a go or no-go decision. No code is written for a source before this.
+1. **Foundation.** Monorepo, `AGENTS.md`, CI, D1 schema and migrations, repository interfaces with contract tests, OIDC sign-in and sessions, design tokens (Tailwind configured from them) and the shared UI package, i18n scaffolding (English at launch), light, dark and system themes, the app shell, health endpoints. Gate: a pull request deploys a working preview.
+2. **Ingestion core.** Source registry, connector framework with shared contract tests, R2 raw archive, warehouse, canonical model, quarantine, `sync-scheduler`, and the TED connector as the first source. Gate: seven days of TED notices imported, and a re-run changes nothing.
+3. **National connectors.** Waves 1 to 4 in order, one source at a time, each passing the contract tests and the licence gate before it reaches Beta. Gate per source: a documented import with a data-quality score.
+4. **Linking and search.** Deduplication, historical linking and notice relations, notice browse and search over the D1 index. Gate: linking is deterministic, reversible and covered by golden tests.
+5. **Intelligence.** Organization profiles, matching and scoring, alerts, deadline monitoring. Gate: results are reproducible and carry `ruleset_version`.
+6. **Analytics and exports.** Buyer and competitor analytics, PDF export, nightly snapshots. Gate: an analyst can export a bid brief end to end.
+7. **Hardening.** Rate limits, audit log, load check against free limits, runbook, a PostgreSQL adapter spike, and the Polish translation review and release. Gate: contract tests pass on both D1 and PostgreSQL.
 
 No implementation starts until the five decisions in the summary are confirmed.
 
