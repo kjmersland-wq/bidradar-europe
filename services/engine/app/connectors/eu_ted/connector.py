@@ -1,7 +1,10 @@
 """EU TED connector (wave 0). Uses the public TED Search API v3 (anonymous).
-NOTE: field names below follow the TED v3 documentation as understood at design time and
-must be verified against live responses in Phase 0 before this source leaves 'In development'."""
+Verified from TED docs (Phase 0): endpoint, anonymous access, body parameters (query, fields, page, limit,
+scope, paginationMode, iterationNextToken) and scroll limits. Field names publication-number, publication-date,
+buyer-name, buyer-country are documented. NOT yet verified against a live response: notice-type, notice-title,
+classification-cpv, deadline-receipt-tender-date-lot, links, and the response keys. See docs/sources/eu_ted.md."""
 from __future__ import annotations
+from datetime import date, timedelta
 import httpx
 from ..base import Connector, Page
 from ...canonical import CanonicalNotice
@@ -22,12 +25,16 @@ def _first(v):
 class TedConnector(Connector):
     source_id = "eu_ted"
 
-    def __init__(self, client: httpx.Client | None = None, page_size: int = 100):
+    def __init__(self, client: httpx.Client | None = None, page_size: int = 100, days_back: int = 7):
+        self.days_back = days_back
         self.client, self.page_size = client or httpx.Client(timeout=30, headers={"User-Agent": "BidRadarEurope/0.1 (+https://www.bidradar-europe.com)"}), page_size
 
     def discover(self, cursor: str | None) -> Page:
-        body = {"query": "publication-date>=today(-7)", "fields": FIELDS, "limit": self.page_size,
-                "paginationMode": "ITERATION"}
+        # Documented limits (scroll mode): <=250 notices/page and <=10,000 fields/page.
+        limit = min(self.page_size, 250, 10_000 // len(FIELDS))
+        since = (date.today() - timedelta(days=self.days_back)).strftime("%Y%m%d")
+        body = {"query": f"publication-date>={since}", "fields": FIELDS, "limit": limit,
+                "scope": "ACTIVE", "paginationMode": "ITERATION"}
         if cursor:
             body["iterationNextToken"] = cursor
         r = self.client.post(SEARCH_URL, json=body)
