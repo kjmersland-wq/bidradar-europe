@@ -361,7 +361,7 @@ Every flow follows one pattern: Cron or an API call enqueues a small message, a 
 2. The engine runs that source's connector with its stored cursor, rate limit and circuit breaker, and saves each raw payload to the R2 archive under `raw/<source_id>/<date>/`.
 3. It parses and normalises records into the canonical model, validates them, and sends invalid records to quarantine with the reason.
 4. It writes canonical records to the warehouse idempotently, then runs deduplication and linking, so corrections and changes update the existing opportunity.
-5. It pushes the changed index rows to the signed internal Worker endpoint, which upserts them into D1 through `NoticeRepository` (unique source ID plus `content_hash`).
+5. It returns the changed index rows to the Worker (the engine never holds D1 credentials), and the Worker upserts them into D1 through `NoticeRepository` (unique source ID plus `content_hash`).
 6. The Worker records the run in `sync_runs`, advances the cursor, and enqueues `match` messages for changed opportunities. Failures stay isolated to that source and keep the R2 key for replay.
 
 **2. Matching and scoring**
@@ -521,6 +521,19 @@ The MVP can run at $0 per month plus the renewal of bidradar-europe.com, as long
 5. **Intelligence.** Organization profiles, matching and scoring, alerts, deadline monitoring. Gate: results are reproducible and carry `ruleset_version`.
 6. **Analytics and exports.** Buyer and competitor analytics, PDF export, nightly snapshots. Gate: an analyst can export a bid brief end to end.
 7. **Hardening.** Rate limits, audit log, load check against free limits, runbook, a PostgreSQL adapter spike, and the Polish translation review and release. Gate: contract tests pass on both D1 and PostgreSQL.
+
+**Implementation status (Nov 29, 2026).** The repository now holds a first working skeleton, verified by builds, typechecks and 14 engine tests, but not deployed and not run against live data.
+
+| Area | Built | Not built or unverified |
+| --- | --- | --- |
+| Web app | Routes, light, dark and system themes, English i18n, Tailwind from tokens, session-guarded `/app`, opportunities, matches, alerts, analytics, competitors, settings and profile | Prerendering for SEO, separate bundles, languages other than English, charts, PDF export |
+| Worker | Gateway, Google and Microsoft OIDC with PKCE, hashed sessions, Turnstile on registration, notices, profile, matches, alerts and analytics APIs, `sync-scheduler` and `deadline-watch` crons, linking after sync | Rate limiting, audit log, queues, R2 raw archive writes, review UI for uncertain links, email alerts |
+| Engine | Canonical model, connector contract, TED connector, source registry with licence gate, deterministic linking and clustering (`link-2026.2`), deterministic scoring (`score-2026.1`), signed `/v1/sync`, `/v1/score`, `/v1/link` | Warehouse and raw archive, connectors for waves 1 to 4, live verification of TED field names and rate limits |
+| Database | D1 migrations 0001 to 0005 (index, profiles, alerts, awards, links) | Not applied to a real D1 database |
+
+**Deviations from the design above.** The Worker pulls results from the engine and writes to D1, instead of the engine pushing to an internal Worker endpoint. Scoring weights and the alert threshold are first proposals. Profiles belong to users, not organizations. Linking gained an exact-title bonus within 90 days because notices without a shared identifier could never reach the automatic threshold.
+
+**What only you can do next.** Create the Pages project, D1 database, R2 bucket and OAuth clients, set the secrets listed in `wrangler.toml`, review the TED licence and set `licence_reviewed`, and run one live TED request to record a real fixture.
 
 No implementation starts until the five decisions in the summary are confirmed.
 
