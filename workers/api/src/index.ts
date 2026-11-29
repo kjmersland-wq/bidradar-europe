@@ -1,6 +1,6 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
-import { NoticeRow, listNotices, upsertNotices } from "./repo";
+import { NoticeRow, listNotices, topBuyers, topSuppliers, upsertNotices } from "./repo";
 import { deadlineWatch, listAlerts, markRead } from "./alerts";
 import { getProfile, parseProfile, saveProfile, scoreNotices } from "./profile";
 import { currentUser, finishLogin, logout, originOk, startLogin, verifyTurnstile } from "./auth";
@@ -47,6 +47,13 @@ export default {
     const m = url.pathname.match(/^\/api\/auth\/(google|microsoft)(\/callback)?$/);
     if (m) return m[2] ? finishLogin(req, env, m[1]) : startLogin(req, env, m[1]);
     if (url.pathname === "/api/auth/me") { const u = await currentUser(req, env); return u ? json(u) : json({ error: "unauthenticated" }, 401); }
+    const an = url.pathname.match(/^\/api\/analytics\/(buyers|competitors)$/);
+    if (an) {
+      if (!(await currentUser(req, env))) return json({ error: "unauthenticated" }, 401);
+      const g = (k: string) => url.searchParams.get(k) ?? undefined;
+      const f = { country: g("country")?.slice(0, 2), cpv: g("cpv")?.slice(0, 8), since: g("since")?.slice(0, 10) };
+      return json({ items: an[1] === "buyers" ? await topBuyers(env.DB, f) : await topSuppliers(env.DB, f) });
+    }
     if (url.pathname === "/api/alerts") {
       const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
       return json({ items: await listAlerts(env, u.id) });

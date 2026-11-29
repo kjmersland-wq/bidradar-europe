@@ -17,5 +17,6 @@
   "profile": { "title": "Your company profile", "company": "Company name", "cpv": "CPV codes", "cpvHint": "Comma-separated, 2 to 8 digits, for example 45233141", "countries": "Countries", "countriesHint": "Two-letter codes, for example NO, SE, PL", "keywords": "Keywords", "keywordsHint": "Words that should appear in the title", "min": "Minimum value (contract currency)", "max": "Maximum value", "save": "Save profile", "saved": "Saved", "error": "Could not save the profile." },
   "match": { "title": "Best matches for you", "empty": "No matches yet. Complete your profile in", "error": "Could not load matches.", "score": "Fit score {{score}}/100" },
   "alerts": { "title": "Deadline alerts", "deadline": "deadline {{date}}", "open": "Open notice", "markRead": "Mark as read" },
+  "analytics": { "buyer": "Buyer", "procurements": "Procurements", "last": "Latest", "supplier": "Supplier", "awards": "Awards", "value": "Total awarded value (awards with a value / all awards)", "error": "Could not load the data." },
   "notFound": "Page not found"
 }

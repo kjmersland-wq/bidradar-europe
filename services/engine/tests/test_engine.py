@@ -38,3 +38,10 @@ def test_linking_deterministic_and_bands():
 
 def test_licence_gate():
     assert due_sources(load()) == []
+
+
+def test_ted_award_supplier_only_for_award_notices():
+    c = TedConnector.__new__(TedConnector)
+    award = c.normalize({"publication-number": "5-2026", "notice-type": "can-standard", "organisation-name-tenderer": {"eng": ["Acme AS"]}})
+    cn = c.normalize({"publication-number": "6-2026", "notice-type": "cn-standard", "organisation-name-tenderer": {"eng": ["Acme AS"]}})
+    assert award.awarded_supplier == "Acme AS" and cn.awarded_supplier is None

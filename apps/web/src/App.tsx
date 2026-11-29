@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { AppLayout, PublicLayout } from "./components/Layout";
+import { Analytics, Competitors } from "./pages/Analytics";
 import Overview from "./pages/Overview";
 import Settings from "./pages/Settings";
 import Opportunities from "./pages/Opportunities";
@@ -22,8 +23,8 @@ export default function App() {
       <Route path="app" element={<AppLayout />}>
         <Route index element={<Overview />} />
         <Route path="opportunities" element={<Opportunities />} />
-        <Route path="analytics" element={<AppPage k="analytics" />} />
-        <Route path="competitors" element={<AppPage k="competitors" />} />
+        <Route path="analytics" element={<Analytics />} />
+        <Route path="competitors" element={<Competitors />} />
         <Route path="settings" element={<Settings />} />
       </Route>
       </Route>

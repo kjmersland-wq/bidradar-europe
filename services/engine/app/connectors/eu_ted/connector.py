@@ -11,7 +11,7 @@ from ...canonical import CanonicalNotice
 
 SEARCH_URL = "https://api.ted.europa.eu/v3/notices/search"
 FIELDS = ["publication-number", "notice-type", "notice-title", "buyer-name", "buyer-country",
-          "classification-cpv", "publication-date", "deadline-receipt-tender-date-lot", "links"]
+          "classification-cpv", "publication-date", "deadline-receipt-tender-date-lot", "organisation-name-tenderer", "links"]
 
 
 def _first(v):
@@ -57,5 +57,6 @@ class TedConnector(Connector):
             notice_type=ntype, country=(_first(p.get("buyer-country")) or "")[:2].upper() or None,
             buyer_name=_first(p.get("buyer-name")), title=_first(p.get("notice-title")),
             cpv=tuple(p.get("classification-cpv") or ()), published_at=p.get("publication-date"),
-            deadline_at=_first(p.get("deadline-receipt-tender-date-lot")), source_url=url,
+            deadline_at=_first(p.get("deadline-receipt-tender-date-lot")),
+            awarded_supplier=_first(p.get("organisation-name-tenderer")) if ntype == "award" else None, source_url=url,
             licence="EU open data (verify in Phase 0)", raw_key=raw_key)
