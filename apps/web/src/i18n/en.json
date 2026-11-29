@@ -18,5 +18,6 @@
   "match": { "title": "Best matches for you", "empty": "No matches yet. Complete your profile in", "error": "Could not load matches.", "score": "Fit score {{score}}/100" },
   "alerts": { "title": "Deadline alerts", "deadline": "deadline {{date}}", "open": "Open notice", "markRead": "Mark as read" },
   "analytics": { "buyer": "Buyer", "procurements": "Procurements", "last": "Latest", "supplier": "Supplier", "awards": "Awards", "value": "Total awarded value (awards with a value / all awards)", "error": "Could not load the data." },
+  "brief": { "print": "Save as PDF / Print", "error": "Could not load the brief.", "notStated": "Not stated", "buyer": "Buyer", "type": "Notice type", "cpv": "CPV codes", "published": "Published", "value": "Estimated value", "source": "Source", "awardedTo": "Awarded to", "generated": "Bid brief generated {{date}}", "ruleset": "Scored with {{v}}", "buyerHistory": "This buyer has {{count}} procurements in the index.", "history": "Related notices", "original": "Original notice" },
   "notFound": "Page not found"
 }

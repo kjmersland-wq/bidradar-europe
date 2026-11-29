@@ -24,6 +24,7 @@ export default function Overview() {
               <span className="whitespace-nowrap rounded-md bg-brand px-2 py-0.5 text-sm font-semibold text-on-brand">{t("match.score", { score: n.match.score })}</span>
             </div>
             <div className="text-sm text-muted">{[n.buyer_name, n.country].filter(Boolean).join(" · ")}</div>
+            <div className="mt-1 text-sm"><Link className="underline" to={`/app/brief/${n.id}`}>{t("brief.print")}</Link></div>
             <ul className="mt-2 list-disc pl-5 text-sm">{n.match.reasons.map((r) => <li key={r}>{r}</li>)}</ul>
           </li>
         ))}

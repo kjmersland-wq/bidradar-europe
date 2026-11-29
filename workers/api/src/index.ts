@@ -1,6 +1,6 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
-import { NoticeRow, listNotices, topBuyers, topSuppliers, upsertNotices } from "./repo";
+import { NoticeRow, getNotice, listNotices, topBuyers, topSuppliers, upsertNotices } from "./repo";
 import { linkNew } from "./linking";
 import { deadlineWatch, listAlerts, markRead } from "./alerts";
 import { getProfile, parseProfile, saveProfile, scoreNotices } from "./profile";
@@ -83,6 +83,14 @@ export default {
           .sort((a, b) => b.match!.score - a.match!.score || (a.id < b.id ? 1 : -1));
         return json({ ruleset_version: scored.ruleset_version, items });
       } catch { return json({ error: "engine_unavailable" }, 502); }
+    }
+    const nd = url.pathname.match(/^\/api\/notices\/([\w-]+)$/);
+    if (nd && req.method === "GET") {
+      const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
+      const n = await getNotice(env.DB, nd[1]); if (!n) return json({ error: "not_found" }, 404);
+      let match: unknown = null;
+      try { const r = await scoreNotices(env, await getProfile(env, u.id), [n]); match = r.results[0] ? { ...r.results[0], ruleset_version: r.ruleset_version } : null; } catch { /* brief still works without a score */ }
+      return json({ notice: n, match });
     }
     if (url.pathname === "/api/notices" && req.method === "GET") {
       if (!(await currentUser(req, env))) return json({ error: "unauthenticated" }, 401);

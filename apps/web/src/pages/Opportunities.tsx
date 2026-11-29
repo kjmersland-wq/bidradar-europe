@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useState } from "react";
+import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
 
 interface Item { id: string; title: string | null; buyer_name: string | null; country: string | null; published_at: string | null; deadline_at: string | null; source_url: string | null }
@@ -33,6 +34,7 @@ export default function Opportunities() {
         {items.map((n) => (
           <li key={n.id} className="p-3">
             <div className="font-semibold">{n.source_url ? <a className="hover:underline" href={n.source_url} rel="noopener noreferrer" target="_blank">{n.title ?? n.id}</a> : (n.title ?? n.id)}</div>
+            <div className="text-sm"><Link className="underline" to={`/app/brief/${n.id}`}>{t("brief.print")}</Link></div>
             <div className="text-sm text-muted">{[n.buyer_name, n.country, n.deadline_at && `${t("opp.deadline")} ${n.deadline_at.slice(0, 10)}`].filter(Boolean).join(" · ")}</div>
           </li>
         ))}

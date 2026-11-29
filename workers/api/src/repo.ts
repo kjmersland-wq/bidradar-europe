@@ -77,3 +77,12 @@ export async function topSuppliers(db: D1Database, f: AnalyticsFilter) {
       SUM(awarded_value_minor) AS total_value_minor, COUNT(awarded_value_minor) AS awards_with_value, MAX(published_at) AS last_award
     FROM notices WHERE ${sql} GROUP BY awarded_supplier ORDER BY awards DESC, supplier LIMIT 25`).bind(...args).all()).results;
 }
+
+export async function getNotice(db: D1Database, id: string) {
+  const n = await db.prepare(`SELECT id, source_id, source_record_id, cluster_id, notice_type, country, buyer_name, title, cpv, estimated_value_minor, currency,
+      published_at, deadline_at, source_url, awarded_supplier, awarded_value_minor FROM notices WHERE id = ?1`).bind(id).first<any>();
+  if (!n) return null;
+  const history = n.cluster_id ? (await db.prepare(`SELECT id, notice_type, published_at, source_id, source_url FROM notices WHERE cluster_id = ?1 AND id <> ?2 ORDER BY published_at`).bind(n.cluster_id, id).all()).results : [];
+  const buyer = n.buyer_name ? (await db.prepare(`SELECT COUNT(DISTINCT COALESCE(cluster_id, id)) AS procurements FROM notices WHERE buyer_name = ?1`).bind(n.buyer_name).first<{ procurements: number }>()) : null;
+  return { ...n, cpv: JSON.parse(n.cpv), history, buyer_procurements: buyer?.procurements ?? null };
+}
