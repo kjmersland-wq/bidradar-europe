@@ -1,11 +1,18 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
 import { NoticeRow, upsertNotices } from "./repo";
+import { currentUser, finishLogin, logout, originOk, startLogin } from "./auth";
 
 export interface Env {
   DB: D1Database;
   ENGINE_URL: string;
   ENGINE_HMAC_SECRET: string;
+  SITE_URL: string;
+  SESSION_SECRET: string;
+  GOOGLE_CLIENT_ID: string;
+  GOOGLE_CLIENT_SECRET: string;
+  MICROSOFT_CLIENT_ID: string;
+  MICROSOFT_CLIENT_SECRET: string;
   CF_ACCESS_CLIENT_ID?: string;
   CF_ACCESS_CLIENT_SECRET?: string;
 }
@@ -30,9 +37,14 @@ export async function syncSource(env: Env, sourceId: string): Promise<{ upserted
 }
 
 export default {
-  async fetch(req: Request): Promise<Response> {
+  async fetch(req: Request, env: Env): Promise<Response> {
     const url = new URL(req.url);
     if (url.pathname === "/api/health") return json({ status: "ok", service: "bidradar-api" });
+    if (!originOk(req, env)) return json({ error: "bad_origin" }, 403);
+    const m = url.pathname.match(/^\/api\/auth\/(google|microsoft)(\/callback)?$/);
+    if (m) return m[2] ? finishLogin(req, env, m[1]) : startLogin(req, env, m[1]);
+    if (url.pathname === "/api/auth/me") { const u = await currentUser(req, env); return u ? json(u) : json({ error: "unauthenticated" }, 401); }
+    if (url.pathname === "/api/auth/logout" && req.method === "POST") return logout(req, env);
     return json({ error: "not_found" }, 404);
   },
   // Cron "sync-scheduler": isolate sources so one failure never stops the others.
