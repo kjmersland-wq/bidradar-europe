@@ -77,10 +77,10 @@ export async function finishLogin(req: Request, env: Env, name: string): Promise
   return redirect("/app", cookie("__Host-session", token, SESSION_DAYS * 86400), cookie("oauth", "", 0));
 }
 
-export async function currentUser(req: Request, env: Env): Promise<{ id: string; email: string } | null> {
+export async function currentUser(req: Request, env: Env): Promise<{ id: string; email: string; is_admin: number } | null> {
   const t = getCookie(req, "__Host-session"); if (!t) return null;
-  return env.DB.prepare("SELECT u.id, u.email FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2")
-    .bind(await sha256hex(t), new Date().toISOString()).first<{ id: string; email: string }>();
+  return env.DB.prepare("SELECT u.id, u.email, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2")
+    .bind(await sha256hex(t), new Date().toISOString()).first<{ id: string; email: string; is_admin: number }>();
 }
 
 export async function logout(req: Request, env: Env): Promise<Response> {

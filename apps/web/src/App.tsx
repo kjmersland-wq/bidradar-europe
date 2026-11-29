@@ -1,6 +1,7 @@
 import { Route, Routes } from "react-router-dom";
 import { AppLayout, PublicLayout } from "./components/Layout";
 import { Analytics, Competitors } from "./pages/Analytics";
+import LinkReview from "./pages/LinkReview";
 import Brief from "./pages/Brief";
 import Overview from "./pages/Overview";
 import Settings from "./pages/Settings";
@@ -27,6 +28,7 @@ export default function App() {
         <Route path="analytics" element={<Analytics />} />
         <Route path="competitors" element={<Competitors />} />
         <Route path="settings" element={<Settings />} />
+        <Route path="links" element={<LinkReview />} />
         <Route path="brief/:id" element={<Brief />} />
       </Route>
       </Route>

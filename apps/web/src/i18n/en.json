@@ -12,12 +12,13 @@
   "about": { "title": "About", "lead": "BidRadar Europe is a European procurement intelligence platform." },
   "login": { "title": "Log in", "google": "Continue with Google", "microsoft": "Continue with Microsoft" },
   "register": { "title": "Create your account", "error": "Verification failed. Please try again." },
-  "app": { "overview": "Overview", "opportunities": "Opportunities", "analytics": "Analytics", "competitors": "Competitors", "settings": "Settings", "empty": "No data yet. Sources are being connected." },
+  "app": { "overview": "Overview", "opportunities": "Opportunities", "analytics": "Analytics", "competitors": "Competitors", "settings": "Settings", "links": "Link review", "empty": "No data yet. Sources are being connected." },
   "opp": { "search": "Search title or buyer", "country": "Country", "deadline": "Deadline", "more": "Load more", "error": "Could not load opportunities." },
   "profile": { "title": "Your company profile", "company": "Company name", "cpv": "CPV codes", "cpvHint": "Comma-separated, 2 to 8 digits, for example 45233141", "countries": "Countries", "countriesHint": "Two-letter codes, for example NO, SE, PL", "keywords": "Keywords", "keywordsHint": "Words that should appear in the title", "min": "Minimum value (contract currency)", "max": "Maximum value", "save": "Save profile", "saved": "Saved", "error": "Could not save the profile." },
   "match": { "title": "Best matches for you", "empty": "No matches yet. Complete your profile in", "error": "Could not load matches.", "score": "Fit score {{score}}/100" },
   "alerts": { "title": "Deadline alerts", "deadline": "deadline {{date}}", "open": "Open notice", "markRead": "Mark as read" },
   "analytics": { "buyer": "Buyer", "procurements": "Procurements", "last": "Latest", "supplier": "Supplier", "awards": "Awards", "value": "Total awarded value (awards with a value / all awards)", "error": "Could not load the data." },
   "brief": { "print": "Save as PDF / Print", "error": "Could not load the brief.", "notStated": "Not stated", "buyer": "Buyer", "type": "Notice type", "cpv": "CPV codes", "published": "Published", "value": "Estimated value", "source": "Source", "awardedTo": "Awarded to", "generated": "Bid brief generated {{date}}", "ruleset": "Scored with {{v}}", "buyerHistory": "This buyer has {{count}} procurements in the index.", "history": "Related notices", "original": "Original notice" },
+  "links": { "title": "Link review", "lead": "Notices that may be the same procurement. Approve to merge them, reject to keep them apart.", "empty": "Nothing to review.", "score": "Similarity {{score}}%", "approve": "Same procurement", "reject": "Different", "forbidden": "Only administrators can review links." },
   "notFound": "Page not found"
 }

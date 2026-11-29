@@ -1,6 +1,7 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
 import { NoticeRow, getNotice, listNotices, topBuyers, topSuppliers, upsertNotices } from "./repo";
+import { detach, pendingReviews, resolve } from "./review";
 import { linkNew } from "./linking";
 import { deadlineWatch, listAlerts, markRead } from "./alerts";
 import { getProfile, parseProfile, saveProfile, scoreNotices } from "./profile";
@@ -55,6 +56,19 @@ export default {
       const g = (k: string) => url.searchParams.get(k) ?? undefined;
       const f = { country: g("country")?.slice(0, 2), cpv: g("cpv")?.slice(0, 8), since: g("since")?.slice(0, 10) };
       return json({ items: an[1] === "buyers" ? await topBuyers(env.DB, f) : await topSuppliers(env.DB, f) });
+    }
+    if (url.pathname.startsWith("/api/links")) {
+      const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
+      if (!u.is_admin) return json({ error: "forbidden" }, 403);
+      if (url.pathname === "/api/links/pending" && req.method === "GET") return json({ items: await pendingReviews(env) });
+      const b = (await req.json().catch(() => ({}))) as { a?: string; b?: string; notice_id?: string };
+      if (url.pathname === "/api/links/approve" || url.pathname === "/api/links/reject") {
+        if (!b.a || !b.b) return json({ error: "bad_request" }, 400);
+        const [a, c] = b.a < b.b ? [b.a, b.b] : [b.b, b.a];
+        return (await resolve(env, u.id, a, c, url.pathname.endsWith("approve"))) ? new Response(null, { status: 204 }) : json({ error: "not_found" }, 404);
+      }
+      if (url.pathname === "/api/links/detach" && b.notice_id) return (await detach(env, u.id, b.notice_id)) ? new Response(null, { status: 204 }) : json({ error: "not_clustered" }, 404);
+      return json({ error: "not_found" }, 404);
     }
     if (url.pathname === "/api/alerts") {
       const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);

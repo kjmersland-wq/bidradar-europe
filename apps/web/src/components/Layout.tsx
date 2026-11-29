@@ -34,7 +34,7 @@ export function PublicLayout() {
 
 export function AppLayout() {
   const { t } = useTranslation();
-  const items = [["/app", "overview"], ["/app/opportunities", "opportunities"], ["/app/analytics", "analytics"], ["/app/competitors", "competitors"], ["/app/settings", "settings"]];
+  const items = [["/app", "overview"], ["/app/opportunities", "opportunities"], ["/app/analytics", "analytics"], ["/app/competitors", "competitors"], ["/app/settings", "settings"], ["/app/links", "links"]];
   return (
     <div className="min-h-screen md:flex">
       <aside className="border-b border-border bg-surface md:w-56 md:border-b-0 md:border-r">
