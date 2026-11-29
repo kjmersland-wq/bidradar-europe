@@ -8,3 +8,10 @@ compatibility_date = "2024-11-01"
 # Bindings are added as resources are created (see docs/architecture.md):
 # [[d1_databases]]  binding = "DB"  database_name = "bidradar"  database_id = "<id>"
 # [[r2_buckets]]    binding = "RAW" bucket_name = "bidradar-raw"
+
+[triggers]
+crons = ["0 */6 * * *"]   # sync-scheduler
+
+[vars]
+ENGINE_URL = "https://engine.bidradar-europe.com"
+# Secrets (wrangler secret put): ENGINE_HMAC_SECRET, CF_ACCESS_CLIENT_ID, CF_ACCESS_CLIENT_SECRET

@@ -1,12 +1,41 @@
 """BidRadar engine. Deterministic: same input + same ruleset_version -> same output."""
-from fastapi import FastAPI
+from dataclasses import asdict
+from fastapi import FastAPI, HTTPException, Request
 
-ENGINE_VERSION = "0.1.0"
+from .canonical import CanonicalNotice
+from .connectors.base import run_page
+from .registry.loader import load, due_sources
+from . import security
+
+ENGINE_VERSION = "0.2.0"
 RULESET_VERSION = "2026.1"
 
 app = FastAPI(title="BidRadar Europe engine", version=ENGINE_VERSION)
 
 
+def get_connector(source_id: str):
+    if source_id == "eu_ted":
+        from .connectors.eu_ted.connector import TedConnector
+        return TedConnector()
+    raise KeyError(source_id)
+
+
 @app.get("/health")
 def health() -> dict:
     return {"status": "ok", "engine_version": ENGINE_VERSION, "ruleset_version": RULESET_VERSION}
+
+
+@app.post("/v1/sync/{source_id}")
+async def sync(source_id: str, request: Request, cursor: str | None = None) -> dict:
+    body = await request.body()
+    if not security.secret() or not security.verify(
+        security.secret(), request.headers.get("x-timestamp", ""), body, request.headers.get("x-signature", "")):
+        raise HTTPException(401, "bad signature")
+    if source_id not in {s["id"] for s in due_sources(load())}:
+        raise HTTPException(409, "source not runnable (status or licence gate)")
+    ok, bad, nxt = run_page(get_connector(source_id), cursor)
+    return {
+        "source_id": source_id, "next_cursor": nxt, "engine_version": ENGINE_VERSION,
+        "notices": [{**asdict(n), "content_hash": n.content_hash()} for n in ok],
+        "quarantined": [{"problems": p} for _, p in bad],
+    }
