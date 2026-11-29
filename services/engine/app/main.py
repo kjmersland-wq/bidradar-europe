@@ -5,7 +5,9 @@ from fastapi import FastAPI, HTTPException, Request
 from .canonical import CanonicalNotice
 from .connectors.base import run_page
 from .registry.loader import load, due_sources
-from . import security
+from . import security, scoring
+from datetime import datetime, timezone
+from pydantic import BaseModel
 
 ENGINE_VERSION = "0.2.0"
 RULESET_VERSION = "2026.1"
@@ -39,3 +41,21 @@ async def sync(source_id: str, request: Request, cursor: str | None = None) -> d
         "notices": [{**asdict(n), "content_hash": n.content_hash()} for n in ok],
         "quarantined": [{"problems": p} for _, p in bad],
     }
+
+
+class ScoreRequest(BaseModel):
+    profile: dict
+    notices: list[dict]
+    now: str | None = None   # ISO; the caller may pin it for reproducibility
+
+
+@app.post("/v1/score")
+async def score(request: Request) -> dict:
+    body = await request.body()
+    if not security.secret() or not security.verify(
+        security.secret(), request.headers.get("x-timestamp", ""), body, request.headers.get("x-signature", "")):
+        raise HTTPException(401, "bad signature")
+    req = ScoreRequest.model_validate_json(body)
+    now = datetime.fromisoformat(req.now.replace("Z", "+00:00")) if req.now else datetime.now(timezone.utc)
+    return {"ruleset_version": scoring.RULESET, "now": now.isoformat(),
+            "results": [{"id": n.get("id"), **scoring.score(req.profile, n, now)} for n in req.notices]}

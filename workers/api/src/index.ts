@@ -1,6 +1,7 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
 import { NoticeRow, listNotices, upsertNotices } from "./repo";
+import { getProfile, parseProfile, saveProfile, scoreNotices } from "./profile";
 import { currentUser, finishLogin, logout, originOk, startLogin, verifyTurnstile } from "./auth";
 
 export interface Env {
@@ -45,6 +46,25 @@ export default {
     const m = url.pathname.match(/^\/api\/auth\/(google|microsoft)(\/callback)?$/);
     if (m) return m[2] ? finishLogin(req, env, m[1]) : startLogin(req, env, m[1]);
     if (url.pathname === "/api/auth/me") { const u = await currentUser(req, env); return u ? json(u) : json({ error: "unauthenticated" }, 401); }
+    if (url.pathname === "/api/profile") {
+      const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
+      if (req.method === "PUT") { await saveProfile(env, u.id, parseProfile((await req.json().catch(() => ({}))) as Record<string, unknown>)); }
+      return json(await getProfile(env, u.id));
+    }
+    if (url.pathname === "/api/matches" && req.method === "GET") {
+      const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
+      const profile = await getProfile(env, u.id);
+      const page = await listNotices(env.DB, { country: profile.countries.length === 1 ? profile.countries[0] : undefined, limit: 100 });
+      const ids = page.items.map((n) => n.id);
+      const full = ids.length ? (await env.DB.prepare(`SELECT id, cpv, country, title, deadline_at, estimated_value_minor FROM notices WHERE id IN (${ids.map((_, i) => `?${i + 1}`).join(",")})`).bind(...ids).all<any>()).results : [];
+      try {
+        const scored = await scoreNotices(env, profile, full.map((n) => ({ ...n, cpv: JSON.parse(n.cpv) })));
+        const byId = new Map(scored.results.map((r) => [r.id, r]));
+        const items = page.items.map((n) => ({ ...n, match: byId.get(n.id) })).filter((n) => n.match && !n.match.excluded && n.match.score > 0)
+          .sort((a, b) => b.match!.score - a.match!.score || (a.id < b.id ? 1 : -1));
+        return json({ ruleset_version: scored.ruleset_version, items });
+      } catch { return json({ error: "engine_unavailable" }, 502); }
+    }
     if (url.pathname === "/api/notices" && req.method === "GET") {
       if (!(await currentUser(req, env))) return json({ error: "unauthenticated" }, 401);
       const g = (k: string) => url.searchParams.get(k) ?? undefined;
