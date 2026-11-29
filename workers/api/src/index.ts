@@ -1,6 +1,6 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
-import { NoticeRow, upsertNotices } from "./repo";
+import { NoticeRow, listNotices, upsertNotices } from "./repo";
 import { currentUser, finishLogin, logout, originOk, startLogin, verifyTurnstile } from "./auth";
 
 export interface Env {
@@ -45,6 +45,12 @@ export default {
     const m = url.pathname.match(/^\/api\/auth\/(google|microsoft)(\/callback)?$/);
     if (m) return m[2] ? finishLogin(req, env, m[1]) : startLogin(req, env, m[1]);
     if (url.pathname === "/api/auth/me") { const u = await currentUser(req, env); return u ? json(u) : json({ error: "unauthenticated" }, 401); }
+    if (url.pathname === "/api/notices" && req.method === "GET") {
+      if (!(await currentUser(req, env))) return json({ error: "unauthenticated" }, 401);
+      const g = (k: string) => url.searchParams.get(k) ?? undefined;
+      return json(await listNotices(env.DB, { q: g("q")?.slice(0, 100), country: g("country")?.slice(0, 2), cpv: g("cpv")?.slice(0, 8),
+        cursor: g("cursor")?.slice(0, 80), limit: Number(g("limit")) || undefined }));
+    }
     if (url.pathname === "/api/auth/turnstile" && req.method === "POST") return verifyTurnstile(req, env);
     if (url.pathname === "/api/auth/logout" && req.method === "POST") return logout(req, env);
     return json({ error: "not_found" }, 404);

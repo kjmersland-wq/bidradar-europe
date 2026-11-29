@@ -13,5 +13,6 @@
   "login": { "title": "Log in", "google": "Continue with Google", "microsoft": "Continue with Microsoft" },
   "register": { "title": "Create your account", "error": "Verification failed. Please try again." },
   "app": { "overview": "Overview", "opportunities": "Opportunities", "analytics": "Analytics", "competitors": "Competitors", "settings": "Settings", "empty": "No data yet. Sources are being connected." },
+  "opp": { "search": "Search title or buyer", "country": "Country", "deadline": "Deadline", "more": "Load more", "error": "Could not load opportunities." },
   "notFound": "Page not found"
 }

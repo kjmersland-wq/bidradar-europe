@@ -26,3 +26,28 @@ export async function upsertNotices(db: D1Database, rows: NoticeRow[]): Promise<
   for (let i = 0; i < batch.length; i += 40) { await db.batch(batch.slice(i, i + 40)); n += batch.slice(i, i + 40).length; }
   return n;
 }
+
+export interface NoticeFilter { q?: string; country?: string; cpv?: string; cursor?: string; limit?: number }
+export interface NoticeListItem { id: string; source_id: string; title: string | null; buyer_name: string | null; country: string | null;
+  notice_type: string | null; published_at: string | null; deadline_at: string | null; source_url: string | null }
+
+/** Keyset pagination on (published_at DESC, id DESC). The cursor is "<published_at>|<id>". */
+export async function listNotices(db: D1Database, f: NoticeFilter): Promise<{ items: NoticeListItem[]; next_cursor: string | null }> {
+  const limit = Math.min(Math.max(f.limit ?? 25, 1), 100);
+  const where: string[] = [], args: unknown[] = [];
+  const add = (sql: string, v: unknown) => { args.push(v); where.push(sql.replace("?", `?${args.length}`)); };
+  if (f.q) { const like = `%${f.q.replace(/[%_\\]/g, (c) => "\\" + c)}%`; args.push(like); where.push(`(title LIKE ?${args.length} ESCAPE '\\' OR buyer_name LIKE ?${args.length} ESCAPE '\\')`); }
+  if (f.country) add("country = ?", f.country.toUpperCase());
+  if (f.cpv) add("cpv LIKE ?", `%"${f.cpv.replace(/[^0-9]/g, "")}%`);
+  if (f.cursor) {
+    const [p, id] = f.cursor.split("|");
+    if (p && id) { args.push(p, id); where.push(`(published_at < ?${args.length - 1} OR (published_at = ?${args.length - 1} AND id < ?${args.length}))`); }
+  }
+  args.push(limit + 1);
+  const sql = `SELECT id, source_id, title, buyer_name, country, notice_type, published_at, deadline_at, source_url FROM notices
+    ${where.length ? "WHERE " + where.join(" AND ") : ""} ORDER BY published_at DESC, id DESC LIMIT ?${args.length}`;
+  const rows = (await db.prepare(sql).bind(...args).all<NoticeListItem>()).results;
+  const items = rows.slice(0, limit);
+  const last = items[items.length - 1];
+  return { items, next_cursor: rows.length > limit && last ? `${last.published_at ?? ""}|${last.id}` : null };
+}
