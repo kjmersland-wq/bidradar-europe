@@ -1,6 +1,7 @@
 import { useEffect, useState } from "react";
 import { Link } from "react-router-dom";
 import { useTranslation } from "react-i18next";
+import Alerts from "../components/Alerts";
 
 interface Match { id: string; title: string | null; buyer_name: string | null; country: string | null; source_url: string | null; match: { score: number; reasons: string[] } }
 
@@ -11,6 +12,7 @@ export default function Overview() {
   return (
     <div>
       <h1 className="text-2xl font-bold">{t("app.overview")}</h1>
+      <Alerts />
       <h2 className="mt-4 text-lg font-semibold">{t("match.title")}</h2>
       {err && <p role="alert" className="mt-2">{t("match.error")}</p>}
       {items && items.length === 0 && <p className="mt-2 text-muted">{t("match.empty")} <Link className="underline" to="/app/settings">{t("app.settings")}</Link></p>}

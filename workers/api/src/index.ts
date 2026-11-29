@@ -1,6 +1,7 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
 import { NoticeRow, listNotices, upsertNotices } from "./repo";
+import { deadlineWatch, listAlerts, markRead } from "./alerts";
 import { getProfile, parseProfile, saveProfile, scoreNotices } from "./profile";
 import { currentUser, finishLogin, logout, originOk, startLogin, verifyTurnstile } from "./auth";
 
@@ -46,6 +47,15 @@ export default {
     const m = url.pathname.match(/^\/api\/auth\/(google|microsoft)(\/callback)?$/);
     if (m) return m[2] ? finishLogin(req, env, m[1]) : startLogin(req, env, m[1]);
     if (url.pathname === "/api/auth/me") { const u = await currentUser(req, env); return u ? json(u) : json({ error: "unauthenticated" }, 401); }
+    if (url.pathname === "/api/alerts") {
+      const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
+      return json({ items: await listAlerts(env, u.id) });
+    }
+    const ar = url.pathname.match(/^\/api\/alerts\/([\w-]+)\/read$/);
+    if (ar && req.method === "POST") {
+      const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
+      await markRead(env, u.id, ar[1]); return new Response(null, { status: 204 });
+    }
     if (url.pathname === "/api/profile") {
       const u = await currentUser(req, env); if (!u) return json({ error: "unauthenticated" }, 401);
       if (req.method === "PUT") { await saveProfile(env, u.id, parseProfile((await req.json().catch(() => ({}))) as Record<string, unknown>)); }
@@ -76,7 +86,8 @@ export default {
     return json({ error: "not_found" }, 404);
   },
   // Cron "sync-scheduler": isolate sources so one failure never stops the others.
-  async scheduled(_ev: ScheduledController, env: Env): Promise<void> {
+  async scheduled(ev: ScheduledController, env: Env): Promise<void> {
+    if (ev.cron === "0 * * * *") { try { await deadlineWatch(env); } catch (e) { console.error("deadline-watch failed", String(e)); } return; }
     const due = await env.DB.prepare("SELECT id FROM sources WHERE status IN ('beta','production','in_development')").all<{ id: string }>();
     for (const s of due.results) {
       try { await syncSource(env, s.id); } catch (e) { console.error("sync failed", s.id, String(e)); }

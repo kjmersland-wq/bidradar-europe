@@ -10,7 +10,7 @@ compatibility_date = "2024-11-01"
 # [[r2_buckets]]    binding = "RAW" bucket_name = "bidradar-raw"
 
 [triggers]
-crons = ["0 */6 * * *"]   # sync-scheduler
+crons = ["0 */6 * * *", "0 * * * *"]   # sync-scheduler (6-hourly), deadline-watch (hourly)
 
 [vars]
 ENGINE_URL = "https://engine.bidradar-europe.com"
