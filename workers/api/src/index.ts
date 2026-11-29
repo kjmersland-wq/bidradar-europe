@@ -1,6 +1,7 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
 import { NoticeRow, listNotices, topBuyers, topSuppliers, upsertNotices } from "./repo";
+import { linkNew } from "./linking";
 import { deadlineWatch, listAlerts, markRead } from "./alerts";
 import { getProfile, parseProfile, saveProfile, scoreNotices } from "./profile";
 import { currentUser, finishLogin, logout, originOk, startLogin, verifyTurnstile } from "./auth";
@@ -36,6 +37,7 @@ export async function syncSource(env: Env, sourceId: string): Promise<{ upserted
   const upserted = await upsertNotices(env.DB, out.notices);
   await env.DB.prepare("UPDATE sources SET cursor = ?2, last_success_at = ?3 WHERE id = ?1")
     .bind(sourceId, out.next_cursor, new Date().toISOString()).run();
+  try { await linkNew(env); } catch (e) { console.error("linking failed", String(e)); } // never fails the sync
   return { upserted, quarantined: out.quarantined.length };
 }
 

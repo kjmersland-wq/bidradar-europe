@@ -6,6 +6,7 @@ from .canonical import CanonicalNotice
 from .connectors.base import run_page
 from .registry.loader import load, due_sources
 from . import security, scoring
+from .linking.cluster import cluster
 from datetime import datetime, timezone
 from pydantic import BaseModel
 
@@ -59,3 +60,16 @@ async def score(request: Request) -> dict:
     now = datetime.fromisoformat(req.now.replace("Z", "+00:00")) if req.now else datetime.now(timezone.utc)
     return {"ruleset_version": scoring.RULESET, "now": now.isoformat(),
             "results": [{"id": n.get("id"), **scoring.score(req.profile, n, now)} for n in req.notices]}
+
+
+class LinkRequest(BaseModel):
+    notices: list[dict]
+
+
+@app.post("/v1/link")
+async def link_notices(request: Request) -> dict:
+    body = await request.body()
+    if not security.secret() or not security.verify(
+        security.secret(), request.headers.get("x-timestamp", ""), body, request.headers.get("x-signature", "")):
+        raise HTTPException(401, "bad signature")
+    return cluster(LinkRequest.model_validate_json(body).notices)

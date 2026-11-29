@@ -2,11 +2,14 @@
 from __future__ import annotations
 import re
 from dataclasses import dataclass
+from datetime import date
 from difflib import SequenceMatcher
 from ..canonical import CanonicalNotice
 
-RULESET = "link-2026.1"
+RULESET = "link-2026.2"
 UPPER, LOWER = 0.85, 0.60   # auto-link / review thresholds
+EXACT_BONUS = 0.20   # identical normalised title + buyer + overlapping CPV, published within WINDOW_DAYS
+WINDOW_DAYS = 90
 W = {"buyer": 0.30, "ref": 0.25, "cpv": 0.15, "date": 0.10, "value": 0.05, "title": 0.15}
 
 
@@ -37,13 +40,22 @@ def score(a: CanonicalNotice, b: CanonicalNotice) -> tuple[float, tuple]:
     if a.cpv and b.cpv:
         j = len(set(a.cpv) & set(b.cpv)) / len(set(a.cpv) | set(b.cpv))
         if j: s += W["cpv"] * j; ev.append(f"cpv {j:.2f}")
-    if a.published_at and b.published_at and abs(int(a.published_at[:4]) - int(b.published_at[:4])) <= 1:
-        s += W["date"]; ev.append("date window")
+    close = False
+    if a.published_at and b.published_at:
+        try:
+            close = abs((date.fromisoformat(a.published_at[:10]) - date.fromisoformat(b.published_at[:10])).days) <= WINDOW_DAYS
+        except ValueError:
+            close = False
+        if close:
+            s += W["date"]; ev.append("date window")
     if a.estimated_value_minor and b.estimated_value_minor:
         r = min(a.estimated_value_minor, b.estimated_value_minor) / max(a.estimated_value_minor, b.estimated_value_minor)
         if r > 0.9: s += W["value"]; ev.append("value")
     t = SequenceMatcher(None, norm(a.title), norm(b.title)).ratio()
     s += W["title"] * t; ev.append(f"title {t:.2f}")
+    if (close and norm(a.title) and norm(a.title) == norm(b.title) and norm(a.buyer_name) == norm(b.buyer_name)
+            and a.cpv and set(a.cpv) & set(b.cpv)):
+        s += EXACT_BONUS; ev.append("exact title, buyer and CPV")
     # reference equality carries its own weight
     if a.source_record_id and a.source_record_id == b.source_record_id:
         s += W["ref"]; ev.append("reference")
