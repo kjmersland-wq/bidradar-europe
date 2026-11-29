@@ -1,0 +1,10 @@
+name = "bidradar-api"
+main = "src/index.ts"
+compatibility_date = "2024-11-01"
+
+# Route is enabled once the zone is on Cloudflare:
+# routes = [{ pattern = "www.bidradar-europe.com/api/*", zone_name = "bidradar-europe.com" }]
+
+# Bindings are added as resources are created (see docs/architecture.md):
+# [[d1_databases]]  binding = "DB"  database_name = "bidradar"  database_id = "<id>"
+# [[r2_buckets]]    binding = "RAW" bucket_name = "bidradar-raw"

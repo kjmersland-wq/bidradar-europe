@@ -1,0 +1,11 @@
+{
+  "name": "bidradar-europe",
+  "private": true,
+  "workspaces": ["apps/*", "workers/*"],
+  "scripts": {
+    "dev": "npm run dev -w apps/web",
+    "build": "npm run build -w apps/web",
+    "typecheck": "npm run typecheck -w apps/web && npm run typecheck -w workers/api",
+    "test": "npm run test -w workers/api"
+  }
+}

@@ -1,0 +1,17 @@
+{
+  "tagline": "Discover opportunities. Win contracts.",
+  "nav": { "features": "Features", "pricing": "Pricing", "about": "About", "login": "Log in", "register": "Get started", "app": "Open app" },
+  "theme": { "label": "Theme", "light": "Light", "dark": "Dark", "system": "System" },
+  "home": {
+    "title": "Every European public tender, in one place.",
+    "lead": "BidRadar Europe finds public procurement opportunities across Europe and shows why each one fits your business.",
+    "cta": "Get started"
+  },
+  "features": { "title": "Features", "lead": "Search, match, monitor deadlines and study buyers and competitors." },
+  "pricing": { "title": "Pricing", "lead": "Pricing will be announced before launch." },
+  "about": { "title": "About", "lead": "BidRadar Europe is a European procurement intelligence platform." },
+  "login": { "title": "Log in", "google": "Continue with Google", "microsoft": "Continue with Microsoft" },
+  "register": { "title": "Create your account" },
+  "app": { "overview": "Overview", "opportunities": "Opportunities", "analytics": "Analytics", "competitors": "Competitors", "settings": "Settings", "empty": "No data yet. Sources are being connected." },
+  "notFound": "Page not found"
+}
