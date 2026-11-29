@@ -15,4 +15,4 @@ crons = ["0 */6 * * *"]   # sync-scheduler
 [vars]
 ENGINE_URL = "https://engine.bidradar-europe.com"
 SITE_URL = "https://www.bidradar-europe.com"
-# Secrets (wrangler secret put): ENGINE_HMAC_SECRET, SESSION_SECRET, GOOGLE_CLIENT_ID/SECRET, MICROSOFT_CLIENT_ID/SECRET, CF_ACCESS_CLIENT_ID/SECRET
+# Secrets (wrangler secret put): ENGINE_HMAC_SECRET, SESSION_SECRET, TURNSTILE_SECRET, GOOGLE_CLIENT_ID/SECRET, MICROSOFT_CLIENT_ID/SECRET, CF_ACCESS_CLIENT_ID/SECRET

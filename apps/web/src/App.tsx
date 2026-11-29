@@ -1,5 +1,6 @@
 import { Route, Routes } from "react-router-dom";
 import { AppLayout, PublicLayout } from "./components/Layout";
+import RequireAuth from "./components/RequireAuth";
 import { About, AppPage, Features, Home, Login, NotFound, Pricing, Register } from "./pages";
 
 export default function App() {
@@ -14,12 +15,14 @@ export default function App() {
         <Route path="register" element={<Register />} />
         <Route path="*" element={<NotFound />} />
       </Route>
+      <Route element={<RequireAuth />}>
       <Route path="app" element={<AppLayout />}>
         <Route index element={<AppPage k="overview" />} />
         <Route path="opportunities" element={<AppPage k="opportunities" />} />
         <Route path="analytics" element={<AppPage k="analytics" />} />
         <Route path="competitors" element={<AppPage k="competitors" />} />
         <Route path="settings" element={<AppPage k="settings" />} />
+      </Route>
       </Route>
     </Routes>
   );

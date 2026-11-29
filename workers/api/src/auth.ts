@@ -20,8 +20,26 @@ const redirect = (to: string, ...setCookies: string[]) => {
   return new Response(null, { status: 302, headers: h });
 };
 
+/** Registration is gated by Turnstile: the page posts the widget token, we verify it and set a short cookie. */
+export async function verifyTurnstile(req: Request, env: Env): Promise<Response> {
+  if (!env.TURNSTILE_SECRET) return new Response(JSON.stringify({ error: "turnstile_not_configured" }), { status: 503 });
+  const { token } = (await req.json().catch(() => ({}))) as { token?: string };
+  if (!token) return new Response(JSON.stringify({ error: "missing_token" }), { status: 400 });
+  const r = await fetch("https://challenges.cloudflare.com/turnstile/v0/siteverify", { method: "POST",
+    body: new URLSearchParams({ secret: env.TURNSTILE_SECRET, response: token, remoteip: req.headers.get("cf-connecting-ip") ?? "" }) });
+  const ok = r.ok && ((await r.json()) as { success?: boolean }).success === true;
+  if (!ok) return new Response(JSON.stringify({ error: "turnstile_failed" }), { status: 403 });
+  const exp = String(Math.floor(Date.now() / 1000) + 600);
+  return new Response(null, { status: 204, headers: { "set-cookie": cookie("reg_ok", `${exp}.${await sign(env.SESSION_SECRET, "reg", exp)}`, 600) } });
+}
+async function regOk(req: Request, env: Env) {
+  const [exp, mac] = (getCookie(req, "reg_ok") ?? "").split(".");
+  return !!exp && Number(exp) > Date.now() / 1000 && mac === (await sign(env.SESSION_SECRET, "reg", exp));
+}
+
 export async function startLogin(req: Request, env: Env, name: string): Promise<Response> {
   const p = PROVIDERS[name]; if (!p) return new Response("unknown provider", { status: 404 });
+  if (new URL(req.url).searchParams.get("register") === "1" && !(await regOk(req, env))) return redirect("/register?error=turnstile");
   const state = rand(24), verifier = rand(48);
   const challenge = b64url(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(verifier)));
   const payload = `${name}.${state}.${verifier}`;

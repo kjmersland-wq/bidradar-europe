@@ -1,7 +1,7 @@
 // Thin gateway: authenticate, validate, route. Heavy work lives in the Python engine.
 import { sign } from "./hmac";
 import { NoticeRow, upsertNotices } from "./repo";
-import { currentUser, finishLogin, logout, originOk, startLogin } from "./auth";
+import { currentUser, finishLogin, logout, originOk, startLogin, verifyTurnstile } from "./auth";
 
 export interface Env {
   DB: D1Database;
@@ -9,6 +9,7 @@ export interface Env {
   ENGINE_HMAC_SECRET: string;
   SITE_URL: string;
   SESSION_SECRET: string;
+  TURNSTILE_SECRET?: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;
   MICROSOFT_CLIENT_ID: string;
@@ -44,6 +45,7 @@ export default {
     const m = url.pathname.match(/^\/api\/auth\/(google|microsoft)(\/callback)?$/);
     if (m) return m[2] ? finishLogin(req, env, m[1]) : startLogin(req, env, m[1]);
     if (url.pathname === "/api/auth/me") { const u = await currentUser(req, env); return u ? json(u) : json({ error: "unauthenticated" }, 401); }
+    if (url.pathname === "/api/auth/turnstile" && req.method === "POST") return verifyTurnstile(req, env);
     if (url.pathname === "/api/auth/logout" && req.method === "POST") return logout(req, env);
     return json({ error: "not_found" }, 404);
   },
