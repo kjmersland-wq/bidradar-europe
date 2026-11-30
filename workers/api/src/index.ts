@@ -13,6 +13,7 @@ export interface Env {
   ENGINE_HMAC_SECRET: string;
   SITE_URL: string;
   SESSION_SECRET: string;
+  ALLOWED_EMAILS?: string;
   TURNSTILE_SECRET?: string;
   GOOGLE_CLIENT_ID: string;
   GOOGLE_CLIENT_SECRET: string;

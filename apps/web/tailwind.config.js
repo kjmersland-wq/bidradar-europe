@@ -9,7 +9,7 @@ export default {
         border: "var(--border)", brand: "var(--brand)", "on-brand": "var(--on-brand)",
         accent: "var(--accent)", gold: "var(--gold)", navy: "var(--navy)",
       },
-      fontFamily: { sans: ["Inter", "system-ui", "sans-serif"] },
+      fontFamily: { sans: ["Inter Variable", "system-ui", "sans-serif"] },
     },
   },
 };

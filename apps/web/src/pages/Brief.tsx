@@ -26,7 +26,7 @@ export default function Brief() {
     <article className="brief max-w-3xl">
       <div className="no-print mb-4"><button className="rounded-md bg-brand px-4 py-2 font-semibold text-on-brand" onClick={() => window.print()}>{t("brief.print")}</button></div>
       <header className="mb-4 border-b border-border pb-3">
-        <img src="/bidradar-europe-logo-horizontal-light.svg" alt="BidRadar Europe" className="mb-3 h-10" />
+        <img src="/bidradar-europe-logo-horizontal-light.svg" alt="BidRadar Europe" width={134} height={40} className="mb-3 h-10 w-auto" />
         <h1 className="text-2xl font-bold">{n.title ?? n.id}</h1>
         <p className="text-sm text-muted">{t("brief.generated", { date: new Date().toISOString().slice(0, 10) })}</p>
       </header>

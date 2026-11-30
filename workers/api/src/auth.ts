@@ -10,6 +10,9 @@ const PROVIDERS: Record<string, Provider> = {
     userinfo: "https://graph.microsoft.com/oidc/userinfo", scope: "openid email profile", idVar: "MICROSOFT_CLIENT_ID", secretVar: "MICROSOFT_CLIENT_SECRET" },
 };
 const SESSION_DAYS = 14;
+/** Private deployment: only emails in ALLOWED_EMAILS (comma-separated) may sign in. Unset means nobody can. */
+export const isAllowed = (env: Env, email: string) =>
+  (env.ALLOWED_EMAILS ?? "").split(",").map((e) => e.trim().toLowerCase()).filter(Boolean).includes(email.toLowerCase());
 const b64url = (b: ArrayBuffer | Uint8Array) => btoa(String.fromCharCode(...new Uint8Array(b))).replace(/\+/g, "-").replace(/\//g, "_").replace(/=+$/, "");
 const rand = (n: number) => b64url(crypto.getRandomValues(new Uint8Array(n)));
 const sha256hex = async (s: string) => [...new Uint8Array(await crypto.subtle.digest("SHA-256", new TextEncoder().encode(s)))].map((x) => x.toString(16).padStart(2, "0")).join("");
@@ -67,8 +70,9 @@ export async function finishLogin(req: Request, env: Env, name: string): Promise
   const info = (await (await fetch(p.userinfo, { headers: { authorization: `Bearer ${access_token}` } })).json()) as { email?: string; email_verified?: boolean };
   if (!info.email || (name === "google" && info.email_verified !== true)) return redirect("/login?error=email");
   const email = info.email.toLowerCase();
+  if (!isAllowed(env, email)) return redirect("/login?error=not_allowed");
   const now = new Date().toISOString();
-  await env.DB.prepare("INSERT INTO users (id, email, provider, created_at) VALUES (?1,?2,?3,?4) ON CONFLICT(email) DO NOTHING")
+  await env.DB.prepare("INSERT INTO users (id, email, provider, created_at, is_admin) VALUES (?1,?2,?3,?4,1) ON CONFLICT(email) DO UPDATE SET is_admin = 1")
     .bind(crypto.randomUUID(), email, name, now).run();
   const user = await env.DB.prepare("SELECT id FROM users WHERE email = ?1").bind(email).first<{ id: string }>();
   const token = rand(32);
@@ -79,8 +83,9 @@ export async function finishLogin(req: Request, env: Env, name: string): Promise
 
 export async function currentUser(req: Request, env: Env): Promise<{ id: string; email: string; is_admin: number } | null> {
   const t = getCookie(req, "__Host-session"); if (!t) return null;
-  return env.DB.prepare("SELECT u.id, u.email, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2")
+  const u = await env.DB.prepare("SELECT u.id, u.email, u.is_admin FROM sessions s JOIN users u ON u.id = s.user_id WHERE s.token_hash = ?1 AND s.expires_at > ?2")
     .bind(await sha256hex(t), new Date().toISOString()).first<{ id: string; email: string; is_admin: number }>();
+  return u && isAllowed(env, u.email) ? u : null;
 }
 
 export async function logout(req: Request, env: Env): Promise<Response> {
