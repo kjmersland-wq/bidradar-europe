@@ -16,6 +16,6 @@ Status: architecture and brand phase. No application code yet.
 - `workers/api`: API gateway Worker (`npx wrangler dev`).
 - `services/engine`: Python engine (`pip install -r requirements.txt && pytest`).
 
-### Deploying to Cloudflare Pages
+### Deploying the site to Cloudflare
 
-Build command `npm run build`, output directory `apps/web/dist`, root directory = repository root. Deploy the Worker with `npm run deploy -w workers/api` after `wrangler login`.
+The root `wrangler.jsonc` serves `apps/web/dist` as static assets with single-page-app fallback. In Workers Builds (or Pages with a deploy command) use build command `npm run build` and deploy command `npx wrangler deploy`, root directory = repository root. The API Worker is deployed separately: `npm run deploy -w workers/api`.
